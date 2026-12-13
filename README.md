@@ -18,6 +18,8 @@ Agent 自主决定怎样用姿态、服装、表情和道具讲清这个角色�
 
 复制整个 [anime-brush-studio](skills/anime-brush-studio) 目录到用户的 ~/.codex/skills/ 下，新会话中用 $anime-brush-studio 指定委托。当前验证环境为 Windows、Krita MCP 0.6.0 与 FFmpeg。[执行与导出](skills/anime-brush-studio/references/runner.md) 包含运行示例。
 
+[首次全身临摹盲测](BLIND-01.md) 记录了 11 个阶段和仍需验证的能力。使用通用 Python 运行 python -m unittest discover -s tests -v，另在 Krita MCP 虚拟环境运行 python tests/krita_replay.py。
+
 ## Ink Check · 局部审稿工具
 
 为 Krita 立绘局部重绘提供边缘审稿工具。当前版本提供一项只读检查。它从 PNG 或 KRA 合成图中的指定区域寻找描边外侧的浅色窄条。无需启动 Krita 或连接 MCP。
