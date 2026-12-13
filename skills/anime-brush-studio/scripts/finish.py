@@ -9,7 +9,7 @@ import subprocess
 import sys
 from zipfile import ZipFile
 from xml.etree import ElementTree
-from PIL import Image
+from PIL import Image, ImageChops
 from krita_agent.recording import RecordingBundle, image_hash
 from krita_agent.replay import _join
 
@@ -54,14 +54,35 @@ def check_art(stage):
     return digest, size, layers
 
 
-def verify(parts):
+def check_reopen(previous_png, bundle, budget):
+    with Image.open(previous_png) as image:
+        before = image.convert("RGBA")
+    after = bundle.read_base(bundle.initial)
+    if before.size != after.size:
+        raise ValueError("Document size changed on reopen")
+    channels = ImageChops.difference(before, after).split()
+    maximum = [channel.getextrema()[1] for channel in channels]
+    changed = ImageChops.lighter(channels[0], ImageChops.lighter(channels[1], channels[2]))
+    count = sum(changed.histogram()[1:])
+    if max(maximum) > 1 or maximum[3] or count > budget:
+        raise ValueError(f"Discontinuous recording: {count} pixels, max RGBA delta {maximum}")
+    return dict(
+        changed_pixels=count,
+        max_rgba_delta=maximum,
+        budget=budget,
+        base_hash=bundle.initial["rgba_sha256"],
+    )
+
+
+def verify(parts, budget=0):
     records = []
     previous = None
     for part in parts:
         digest, size, layers = check_art(part)
         bundle = RecordingBundle(part / "replay")
+        reopen = None
         if previous and bundle.initial["rgba_sha256"] != previous:
-            raise ValueError(f"Discontinuous recording at {part.name}")
+            reopen = check_reopen(parts[len(records) - 1] / "art.png", bundle, budget)
         if bundle.manifest["final_rgba_sha256"] != digest:
             raise ValueError(f"Recording differs from image at {part.name}")
         previous = digest
@@ -70,6 +91,7 @@ def verify(parts):
                 stage=str(part.relative_to(Path.cwd())),
                 size=size,
                 rgba=digest,
+                reopen=reopen,
                 operations=bundle.manifest["recorded_operations"],
                 layers=layers,
             )
@@ -135,13 +157,19 @@ def finish():
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--fps", type=int, default=60)
     parser.add_argument("--ffmpeg", type=Path)
+    parser.add_argument(
+        "--reopen-budget",
+        type=int,
+        default=0,
+        help="Max changed pixels per reopened stage (RGB delta <=1, alpha identical)",
+    )
     args = parser.parse_args()
     ffmpeg = args.ffmpeg or shutil.which("ffmpeg")
     if not ffmpeg or not Path(ffmpeg).is_file():
         parser.error("Supply --ffmpeg with a local FFmpeg executable")
     parts = lineage(args.stage, Path.cwd())
     dest = args.dest.resolve()
-    records = verify(parts)
+    records = verify(parts, args.reopen_budget)
     dest.mkdir(parents=True)
     recording = dest / "replay"
     if len(parts) == 1:
