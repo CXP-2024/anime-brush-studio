@@ -1,0 +1,4 @@
+interface:
+  display_name: "Anime Brush Studio"
+  short_description: "用 Krita 笔刷绘制原创角色与全身立绘，分区审稿、返工并交付分层工程和回放"
+  default_prompt: "用 $anime-brush-studio 从角色委托开始，规划构图、分层绘画、自主审稿并交付成图和真实绘制回放。"

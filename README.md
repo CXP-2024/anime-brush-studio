@@ -14,7 +14,9 @@ Agent 自主决定怎样用姿态、服装、表情和道具讲清这个角色�
 
 ## 进展
 
-仓库目前有一项经过局部实测的边缘检查。已有 Krita 绘制实验仍在仓库外，完整原创流程尚待实现。从第一个版本起，每个阶段都要检查实际输出，发现问题后返工、复查并保留可回退版本。
+[总控 Skill](skills/anime-brush-studio/SKILL.md) 已整合离屏笔刷、阶段存档、分区审稿、边缘检查、回放校验和本地对比页。Agent 负责设计笔触和审稿。完整原创流程尚未验收。
+
+复制整个 [anime-brush-studio](skills/anime-brush-studio) 目录到用户的 ~/.codex/skills/ 下，新会话中用 $anime-brush-studio 指定委托。当前验证环境为 Windows、Krita MCP 0.6.0 与 FFmpeg。[执行与导出](skills/anime-brush-studio/references/runner.md) 包含运行示例。
 
 ## Ink Check · 局部审稿工具
 

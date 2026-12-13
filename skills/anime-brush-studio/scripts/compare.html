@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anime Brush Studio</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f3f1;color:#34273a;max-width:1640px;margin:auto;padding:clamp(12px,2vw,36px);font:15px/1.6 "Microsoft YaHei",sans-serif}
+header,nav,.tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+header{border-bottom:1px solid #daceca;padding-bottom:12px}small{letter-spacing:.18em;font:12px Georgia;color:#874358}h1{font:600 clamp(22px,3vw,32px) Georgia,serif;margin:2px 0}button,select{font:inherit;color:inherit;border:none;background:none;cursor:pointer;border-radius:6px;padding:5px 12px}select{border:1px solid #daceca;background:white}button[aria-pressed=true]{background:#562b47;color:white}button:hover{box-shadow:0 0 0 1px #b88693}
+nav{margin:14px 0}#stage{display:flex;justify-content:center;gap:12px;align-items:start}
+figure{margin:0;min-width:0;flex:1;max-width:var(--limit)}figcaption{margin-bottom:6px;font-size:14px;color:#743450}
+.frame{position:relative;overflow:hidden;background:white;aspect-ratio:var(--ratio);border-radius:5px}
+img{width:var(--w);position:absolute;left:var(--x);top:var(--y);user-select:none;pointer-events:none}
+#clip{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#edge{position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 3px #200e20;left:var(--cut)}
+.wipe{cursor:ew-resize;touch-action:none}input{accent-color:#7c3154;width:100%}p{color:#72596a;font-size:14px}
+@media(max-width:690px){body{font-size:13px}select,button{padding:5px 7px}#stage{gap:5px}#stage.close{flex-direction:column;align-items:center}figure{width:100%;flex:none}#stage:not(.close) figure{flex:1}}
+</style>
+<header><div><small>ANIME BRUSH STUDIO　 /　 REVIEW</small><h1></h1></div><div id="mode"></div></header>
+<nav><div id="areas"></div><div class="tools"><select id="l" aria-label="左图"></select>与<select id="r" aria-label="右图"></select></div></nav>
+<div id="stage"></div><p></p>
+<script>
+const d=/*DATA*/,q=id=>document.getElementById(id),s=document.body.style;
+document.title=document.querySelector('h1').textContent=d.title;document.querySelector('p').textContent=d.note;
+let mode=0,area=0,cut=50;
+function buttons(id,labels,change){
+ labels.forEach((t,i)=>{let b=document.createElement('button');b.textContent=t;b.setAttribute('aria-pressed',i===0);q(id).append(b);
+ b.onclick=()=>{for(let e of q(id).children)e.setAttribute('aria-pressed',e===b);change(i);render()}})
+}
+buttons('mode',['并排','滑动','全部版本'],i=>mode=i);
+buttons('areas',Object.keys(d.regions),i=>area=i);
+for(let id of ['l','r']){d.images.forEach(([n],i)=>q(id).add(new Option(n,i)));q(id).onchange=render}
+q('r').selectedIndex=d.images.length-1;
+function add(tag,parent,id=''){let el=document.createElement(tag);if(id)el.id=id;parent.append(el);return el}
+function image(parent,i){let el=add('img',parent);[el.alt,el.src]=d.images[i]}
+function render(){
+ const [x,y,w,h]=Object.values(d.regions)[area],a=+q('l').value,b=+q('r').value;
+ s.setProperty('--ratio',w+'/'+h);s.setProperty('--w',100*d.width/w+'%');s.setProperty('--x',-100*x/w+'%');s.setProperty('--y',-100*y/h+'%');s.setProperty('--limit',72*w/h+'vh');
+ let stage=q('stage');stage.replaceChildren();stage.classList.toggle('close',area!==0);
+ document.querySelector('.tools').style.display=mode===2?'none':'flex';
+ for(let i of (mode===2?d.images.map((_,i)=>i):mode===1?[b]:[a,b])){
+   let fig=add('figure',stage);add('figcaption',fig).textContent=(mode===1?d.images[a][0]+'　/　':'')+d.images[i][0];
+   let frame=add('div',fig);frame.className='frame';image(frame,i);
+   if(mode===1){
+     frame.classList.add('wipe');image(add('div',frame,'clip'),a);add('div',frame,'edge');
+     let slider=add('input',fig);slider.type='range';slider.step='.1';slider.value=cut;slider.setAttribute('aria-label','分界线');
+     slider.oninput=()=>{cut=slider.value;s.setProperty('--cut',cut+'%')};slider.oninput();
+     function move(e){let rect=frame.getBoundingClientRect();slider.value=100*(e.clientX-rect.left)/rect.width;slider.oninput()}
+     frame.onpointerdown=e=>{frame.setPointerCapture(e.pointerId);move(e)};frame.onpointermove=e=>{if(frame.hasPointerCapture(e.pointerId))move(e)};
+   }
+ }
+}
+render()
+</script></html>
