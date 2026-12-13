@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.kra
+*.png
+*.mp4
+*.zip
+.venv/
