@@ -14,7 +14,7 @@ def setup(scale):
     brushes.Z = scale
 
 
-def render(name, base=None, size=None, paper="#fffafa"):
+def render(name, base=None, size=None, paper="#fffafa", above=None):
     sid = os.environ["ABS_INSTANCE"]
     api = AgentTools(Config.load(instance_id=sid, timeout=120), caller_cwd=Path.cwd())
 
@@ -41,6 +41,7 @@ def render(name, base=None, size=None, paper="#fffafa"):
                 size=size,
                 scale=brushes.Z,
                 ops=ops,
+                above=above or {},
             ),
             separators=(",", ":"),
         )
@@ -65,7 +66,11 @@ def render(name, base=None, size=None, paper="#fffafa"):
                 continue
             if label != active:
                 print(i, label, flush=True)
-                call("layer_create", name=label, placement="top")
+                anchor = (above or {}).get(label)
+                if anchor:
+                    call("layer_create", name=label, placement="above", reference_layer=anchor)
+                else:
+                    call("layer_create", name=label, placement="top")
                 active = label
             call("stroke", **cmd)
         call("record_stop")

@@ -1,4 +1,5 @@
 from tlib import *
+import tlib
 
 Z = 1
 pens.append("c) Pencil-2")
@@ -45,6 +46,8 @@ def fill(c, s, g=3, curve=True):
 
 
 def lock(l, v=True):
+    if v and (l != tlib.L or not any(label == l and "update" not in cmd for label, cmd in ops)):
+        raise ValueError(f"Lock the current painted layer {tlib.L!r}, got {l!r}")
     edit(l, alpha_locked=v)
 
 

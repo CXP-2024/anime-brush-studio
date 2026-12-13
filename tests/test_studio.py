@@ -52,3 +52,39 @@ class StudioTest(unittest.TestCase):
             self.assertEqual(html.count("data:image/png;base64,"), 2)
             with self.assertRaises(FileExistsError):
                 build(config, dest)
+
+    def test_study_coordinates_and_scale(self):
+        from atelier import Study
+        page = Study(-10, 20)
+        self.assertEqual(page.xy(4, 30), (14, 10))
+        page.axis = 5
+        self.assertEqual(page.xy(4, 30), (16, 10))
+        page.shape('ffeeff', '4 30 7 32 9 29', '232123', curve=False)
+        edge = brush.ops[-1][1]['points']
+        self.assertEqual(edge[0], edge[-1])
+        self.assertEqual((edge[0]['x'], edge[0]['y']), (32, 20))
+        page.axis = None
+        page.oval('ff88aa', 14, 33, 5, 3)
+        self.assertGreater(len(brush.ops), 2)
+
+    def test_study_bad_geometry(self):
+        from atelier import Study
+        page = Study()
+        with self.assertRaises(ValueError):
+            page.shape('aaddff','1 1 2 2')
+        with self.assertRaises(ValueError):
+            page.strand('3 7 4 8', '112233', '010204', 'aaaaff', '000000')
+        with self.assertRaises(ValueError):
+            page.oval('ffffff', 1, 1, 0, 2)
+
+    def test_lock_cannot_silently_target_previous_fringe(self):
+        with self.assertRaises(ValueError):
+            brush.lock("detail")
+        brush.dot("453251", 12, 13, 3)
+        with self.assertRaises(ValueError):
+            brush.lock("old detail")
+        brush.lock("detail")
+        brush.air("9185a1", 6, "3 4 7 8")
+        brush.lock("detail", False)
+        self.assertEqual(brush.ops[1][1], {"update": {"alpha_locked": True}})
+        self.assertFalse(brush.ops[-1][1]["update"]["alpha_locked"])
