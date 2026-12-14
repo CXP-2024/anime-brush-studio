@@ -1,47 +1,32 @@
-# 本地执行
+# 离屏执行与交付
 
-Windows PowerShell。令 $abs 指向本 Skill 目录，进入独立作画目录。仅在本次新建的唯一实例上运行，拒绝已有文档和可见预览。需要已安装的 Krita MCP 0.6.0 及 FFmpeg。启动可能需一分钟。
+## 独立会话
 
-    $k="$env:LOCALAPPDATA/Programs/KritaAgent06/krita-mcp-0.6.0"
-    $py="$k/.venv/Scripts/python.exe"
-    $cli="$k/.venv/Scripts/krita-agent.exe"
-    $env:PYTHONPATH="$abs/scripts"
-    $env:ABS_INSTANCE="abs"+[guid]::NewGuid().ToString("N").Substring(0,10)
-    & $cli launch --instance-id $env:ABS_INSTANCE --qpa-platform offscreen --no-show-preview
+在新工作目录使用已安装的 Krita MCP。项目验证的是 0.6.0；把 PowerShell 的 `$abs` 设为当前 Skill 目录，`$k` 设为 MCP 安装根目录，然后：
 
-各次 PowerShell 调用需恢复同一个 ABS_INSTANCE 和 PYTHONPATH，记住自己的 pid。用 & $py stage.py 运行新写的代码。每轮新 Python 进程。脚本示例仅示范接口。
+```powershell
+$py = Join-Path $k '.venv/Scripts/python.exe'
+$cli = Join-Path $k '.venv/Scripts/krita-agent.exe'
+$env:PYTHONPATH = Join-Path $abs 'scripts'
+$env:ABS_INSTANCE = "abs-" + [guid]::NewGuid().ToString('N')
+& $cli launch --instance-id $env:ABS_INSTANCE --qpa-platform offscreen --no-show-preview
+```
 
-    from studio import *
-    setup(2)
-    layer('01 pencil')
-    ink('804650',3,'12 35 42 12 65 68',.75,True,11)
-    render('draft',size=(200,200))
+后续调用保持同一个实例 ID 和脚本路径；开画前核对实例标识、PID、离屏、无可见预览且无已打开文档。每个阶段用该虚拟环境单独运行手写笔触计划。出错另起阶段目录，从最近可用基底恢复。完成后只关闭自己创建且已复核为空闲的实例：`& $cli --instance-id $env:ABS_INSTANCE --session-id default shutdown`。
 
-    # 在下一份脚本同样先导入和 setup
-    edit('01 pencil',visible=False)
-    layer('02 color')
-    fill('a47381','10 10 50 20 61 55 13 50',2)
-    lock('02 color')
-    air('302132',27,'18 15 45 55',.55)
-    lock('02 color',False)
-    render('color',base='draft')
+## 方案、图层和比例
 
-setup 倍数作用于坐标和笔宽，原点在左上，size 是最终像素。路径是空格分隔 x y，竖线隔开多笔。颜色不含井号。每个新画层用全新名称，连续绘制，默认置顶。ink(色,宽,路径,透明度,压感列表或True或False,笔刷索引)，默认 Gpen 两端尖，0 为 Basic，11 为铅笔。air 用喷枪，wash 用鬃毛。fill(色,路径,行距像素,curve=True) 用实心笔刷排线，直边用 False，尖角和细节缩小行距，过大易漏色。dot(色,x,y,半径)。lockstrip('x y 直径 x y 直径 ...',base,shade,shine,edge,sun=1,fine=4) 画变宽发束，trace(返回值,颜色,法线偏移比例,宽度,透明度,起点比例,结束比例) 画辅线。细节见 brushes.py。脚本只接受手工设计的几何。
+`studio.setup(scale)` 只换算一次点位与笔径；`size` 始终是最终像素。长程完整彩图目前推荐以 **GPT `persistent` 思考档位** 单线程运行，并优先采用**常驻画布微层模式**：
 
-用 FFmpeg 裁切与缩放后 view_image 检查。出错使用全新目录从最近可用基底继续。结束仅关闭自己创建的空闲实例，先 ping 复核 pid、预览和 document_name，再用 & $cli --instance-id $env:ABS_INSTANCE --session-id default shutdown。
+- **常驻画布微层（推荐）：** 用 `studio.execute(stage, tag, group, label, clip=False, new=False, base=None, size=None, seal=False, anchor=None, under=None)` 保持离屏 Krita 文档常驻内存（由 `live-stage.txt` 追踪已封存阶段），在同一阶段内持续录制原生回放，把每个极窄语义微层（约 5～15 笔）建为图层组内的独立剪贴蒙版层（`layer_type="group"` + `inherit_alpha=clip`）。每次提交仅保存轻量 `passes/<tag>/art.png` 快照，随即用 `scripts/inspect_crop.py <png> <out_dir> --ref-width <宽> --crop <名=x,y,w,h,zoom>` 切出 2×/4× 局部目检，确认无误再落下一微层；该阶段最后一微层传 `seal=True`（或 `seal="close"`）即可停录并封存 `<stage>/art.kra`、`art.png` 与 `replay/`。支持 `--check` 干跑校验笔触计划。
+- **整段批处理（兼容）：** `studio.render(name, base=None, size=None, paper=..., above=None)` 适合铅笔构图稿或短小独立阶段。各段用新目录，保留 `plan.json`、`art.kra`、`art.png` 和 `replay/`。外部工程用副本，回放只能覆盖打开该副本后的实际过程。
 
-## 回放和对照
+用 `layer` 选新层，新层笔触连续提交；需要插入现有遮挡时用 `anchor` / `under`（微层组）或 `above`（批处理层），不要把后景补丁统统置顶。`lock(name)` 只锁已落笔的当前层，结束解除；跨层显隐或属性用 `edit(name, ...)`。保留铅笔和可恢复的原层。手写路径用空格分隔 x y，竖线分笔；`brushes.curves` 支持在点位后加 `!` 标记锐角转折，`brushes.tip` / `veil` / `bloom` 支持 `(x, y, width)` 变宽实笔、鬃毛薄叠与柔雾，`brushes.mass` 支持带锐角的闭合填色。`Study` 可做坐标变换；颜色由当前项目传入，填色扫描步距是技术量而非造型线宽。旧接口（`Study.hair`、`Study.plane` 等）保持兼容，不把自动辅线当默认画法。
 
-从作画工作目录执行。成品目录和对比文件需用新名称，保留旧稿。
+## 无视频也要验证
 
-    & $py "$abs/scripts/finish.py" final delivery --seconds 60 --fps 60 --ffmpeg ./ffmpeg.exe
-    & $py "$abs/scripts/compare.py" proof.json delivery/compare.html
+用 `finish.lineage` 找选中分支、`finish.verify` 核对 KRA 合成图、PNG 与记录摘要；解出原生回放最后一帧再比对 RGBA。外部基底须匹配记录起始状态。若重开量化仅有极少 RGB 通道差一级且 alpha 不变，量出并记录允许的像素数；默认零容差，末帧仍须完全一致。不把轻微量化差说成绘画修改。
 
-final 换成实际选中的末轮目录。工具按 plan.json 的 parent 回溯，仅导出选中分支。每轮检查 KRA 合成图、PNG 和录制哈希，复放后核对末帧，完整解码视频，结果见 verification.json。若从外部工程开始，将其副本放在工作目录内独立子目录，命名 art.kra，传该目录为 base。回放从打开工程后开始，标明缺失的前期过程。工具依赖 Krita MCP 0.6.0 的内部合并接口，升级时重测。
+需给审稿页时，用 `scripts/compare.py <配置> <新HTML路径>`。配置包含 `title`、`images`（显示名到相对路径的映射），以及需要时的 `regions`（局部名到末图像素中左、上、宽、高的映射）。图片按同构图和比例对齐。页面可能内嵌参考图，默认只作本地审稿。
 
-proof.json 示例。使用等比例同构图的 PNG 或 JPEG，路径相对配置文件。局部区域依次为末图像素中的左、上、宽、高。对照页仅供目视审稿，随页内嵌参考图，默认仅本地交付。
-
-    {"title":"立绘审稿","images":{"首稿":"first/art.png","修订":"final/art.png"},"regions":{"眼睛":[100,80,200,80]}}
-默认重开工程前后逐像素一致。遇到轻微差异，先检查具体像素和通道。仅确认是重开时的舍入量级偏差后可传 --reopen-budget N，限制单次重开的差异像素数。RGB 各通道最多相差一级，透明度必须相同。差异写入报告，不修改任何帧，末帧仍需完全一致。
-render 接受可选 above 参数，字典从新图层名称映射到现有参考层名称。新层会插入参考层的正上方，未指定的层照常置顶。每个新层的笔触连续提交。映射随 plan.json 保存。
-lock(name) 用于本段已落笔的当前绘画层。替换图层时同步更新 lock 的名称。若明确要更改非当前层的属性，使用 edit(name, alpha_locked=True)，不要指望它约束其他层的喷枪。
+**只有获准导出视频才运行** `scripts/finish.py <末阶段> <新交付目录> --ffmpeg <路径>`（用 MCP 虚拟环境；`--seconds`、`--fps` 按委托，`--reopen-budget` 仅用于上述重开误差）。另行完整解码与抽看导出检查时长，H.264 不按无损像素一致验收。回放合并依赖 MCP 内部接口，升级先重验。仅静帧验收时不调用视频导出，交付可编辑工程、成图与已验证的录制。

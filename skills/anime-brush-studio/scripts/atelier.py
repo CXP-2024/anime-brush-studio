@@ -59,3 +59,21 @@ class Study:
         for i in range(0, len(knots), 3):
             data.extend((*self.xy(*knots[i : i + 2]), knots[i + 2]))
         return pen.lockstrip(" ".join(map(str, data)), color, shade, light, rim, sun, fine)
+
+    def hair(self, knots, color, rim=None, edge=0):
+        """Lay in a single silhouette; no lighting or line noise is added."""
+        raw = list(map(float, knots.replace(",", " ").split()))
+        if len(raw) < 6 or len(raw) % 3 or any(v <= 0 for v in raw[2::3]):
+            raise ValueError("expected x y diameter triples")
+        curve = [(*self.xy(x, y), w) for x, y, w in pen.flow(knots)]
+        return pen.hair_mass(curve, color, rim, edge)
+
+    def plane(self, curve, color, span, sides, width, opacity=1., brush=0, taper=.15):
+        """Sides refer to the actual canvas normal, regardless of the study axis."""
+        return pen.hair_plane(curve, color, *span, *sides, width, opacity, brush, taper)
+
+    def hair_scale(self, head_width, fraction, min_pixels=0.0):
+        """Convert a proportion to study units, accounting for native resolution."""
+        if not all(map(math.isfinite, (head_width, fraction, min_pixels))) or min(head_width, fraction) <= 0 or min_pixels < 0:
+            raise ValueError("invalid width")
+        return max(head_width * fraction, min_pixels / pen.Z)
